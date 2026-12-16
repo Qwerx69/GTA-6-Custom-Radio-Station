@@ -558,7 +558,7 @@ std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomi
             continue;
         }
         if (ct.find(L"ogg") != std::wstring::npos || ct.find(L"aac") != std::wstring::npos ||
-            ct.find(L"mp4") != std::wstring::npos || ct.find(L"mpeg") != std::wstring::npos) {
+            ct.find(L"mp4") != std::wstring::npos) {
             log("custom-radio: unsupported stream format '%s' (MP3 streams only): %s", narrow(ct).c_str(), url.c_str());
             return nullptr;
         }
