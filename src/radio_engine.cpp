@@ -28,6 +28,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <memory>
 #include <random>
 #include <unordered_map>
@@ -1322,7 +1323,25 @@ void RadioEngine::worker()
                     np_pos_ = 0;
                 }
             } else {
-                src = open_stream(s.url, log_, &station_gen_, gen);
+                // M4A/AAC/MP4 endpoint: decode the HTTPS URL with Media Foundation.
+                // Keep standard MP3/Shoutcast handling unchanged.
+                const std::string lower_url = [&] { std::string v=s.url; for(char& c:v)c=(char)tolower((unsigned char)c); return v; }();
+                if (lower_url.find(".m4a") != std::string::npos || lower_url.find(".aac") != std::string::npos ||
+                    lower_url.find(".mp4") != std::string::npos) {
+                    // MfAudioFile uses MFCreateSourceReaderFromURL, so this also accepts HTTPS audio URLs.
+                    auto aac = std::make_unique<Mp4File>(widen(s.url));
+                    if (aac->ok) {
+                        aac->title = "Non-Stop-Pop FM";
+                        aac->song = "Non-Stop-Pop FM";
+                        aac->title_changed = true;
+                        log_("custom-radio: AAC/M4A HTTP stream opened via Media Foundation: %s", s.url.c_str());
+                        src = std::move(aac);
+                    } else {
+                        log_("custom-radio: Media Foundation could not open AAC/M4A URL: %s", s.url.c_str());
+                    }
+                } else {
+                    src = open_stream(s.url, log_, &station_gen_, gen);
+                }
             }
             if (!src && !quit_ && (station_gen_.load() != gen || station_.load() != st)) {   // moved on while it loaded
                 src_gen = -1;
