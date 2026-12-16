@@ -805,6 +805,8 @@ const char kDefaultYoutube[] =
     "#   Chill Mix=https://music.youtube.com/playlist?list=...\n"
     "# Lines starting with # are ignored. Changes count while the game runs: a link you put in is added\n"
     "# and a link you take out leaves Custom, a second or two after you save the file.\n"
+    "# Direct MP3/AAC/M4A radio streams are also supported (FFmpeg handles AAC/M4A). Example:\n"
+    "#   Non-Stop-Pop FM=https://non-stop-pop.com/assets/videoplayback.m4a\n"
     "\n";
 
 // Use a stable identity for maps, but keep original links in the file, UI, and downloader.
@@ -825,14 +827,29 @@ std::vector<fm::Station> load_youtube(const std::wstring& path, bool* loaded = n
         if (line.empty() || line[0] == '#' || line[0] == ';') return;
         const size_t h = line.find("http");
         if (h == std::string::npos) return;
-        std::string url = fm::menu::link_url(line.substr(h));
+        std::string url;
+        const std::string raw_url = trim(line.substr(h));
+        // Direct HTTP audio endpoints (e.g. .m4a/.aac/.mp3) are radio streams,
+        // not YouTube playlist URLs.
+        const std::string low_raw = [&] { std::string v=raw_url; for(char& c:v)c=(char)tolower((unsigned char)c); return v; }();
+        const bool direct_audio = low_raw.find(".m4a") != std::string::npos ||
+                                  low_raw.find(".aac") != std::string::npos ||
+                                  low_raw.find(".mp3") != std::string::npos;
+        if (direct_audio) {
+            const size_t end = raw_url.find_first_of(" \t\r\n\"<>");
+            url = raw_url.substr(0, end);
+            if (url.find("://") == std::string::npos ||
+                !(url.rfind("https://",0)==0 || url.rfind("http://",0)==0)) return;
+        } else {
+            url = fm::menu::link_url(raw_url);
+        }
         if (url.empty() || !seen.insert(youtube_key(url)).second) return;
         std::string name = h > 0 ? trim(line.substr(0, h)) : std::string();
         if (!name.empty() && name.back() == '=') name = trim(name.substr(0, name.size() - 1));
         fm::Station s;
         s.name = widen(name);
         s.url = url;
-        s.youtube = true;
+        s.youtube = !direct_audio;
         out.push_back(std::move(s));
     });
     return out;
@@ -3104,7 +3121,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         else if(s.url.starts_with("plex:")){
             const auto name=s.url.substr(5);
             source_ids[i]=upper(name)=="LIBRARY"?plex_id("library"):plex_scope+source_key("name:",name);
-        }else source_ids[i]=youtube_id(s.url);
+        }else if (!s.youtube && !s.url.empty()) source_ids[i]=source_key("http:",s.url);
+        else source_ids[i]=youtube_id(s.url);
     }
     const int start=initial_source(stations,plex.on());
     if(pending_source.empty() && g_saved_id.empty() && !g_saved_source.empty() &&
