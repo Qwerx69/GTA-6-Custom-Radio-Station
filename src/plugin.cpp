@@ -1989,8 +1989,22 @@ bool reload_youtube_txt()
             note("Saved in youtube.txt. Restart after removing unused sources to free a slot.");
             continue;
         }
-        note("Reading the new link in youtube.txt...");
-        queue_youtube_read(s);
+        if (!s.youtube) {
+            fm::Station direct = s;
+            if (direct.name.empty()) direct.name = L"Internet Radio";
+            const int i = g_engine.add_station(direct);
+            if (i < 0) {
+                note("Saved in youtube.txt. Restart after removing unused sources to free a slot.");
+                continue;
+            }
+            source_ids[i] = source_key("http:", direct.url);
+            g_yt_station[key] = i;
+            note("Added to Custom: " + narrow(direct.name));
+            logf("custom-radio: direct HTTP audio source added: %s", direct.url.c_str());
+        } else {
+            note("Reading the new YouTube link in youtube.txt...");
+            queue_youtube_read(s);
+        }
     }
     if (g_engine.station_index() != previously_playing) {
         remember_source();
@@ -3042,17 +3056,24 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     write_text_if_missing(dir + L"\\youtube.txt", kDefaultYoutube);
     std::vector<std::string> yt_urls;
     std::vector<int> yt_station;
+    bool has_direct_audio = false;
     g_data_dir = dir;
     g_yt_txt_time = file_time(dir + L"\\youtube.txt");
     const auto startup_source_limit = library_slot_limit();
     for (auto& s : load_youtube(dir + L"\\youtube.txt")) {
         if (stations.size() >= startup_source_limit) break;
-        if (s.name.empty()) s.name = widen("YouTube " + std::to_string(yt_urls.size() + 1));
+        if (s.name.empty()) s.name = s.youtube
+            ? widen("YouTube " + std::to_string(yt_urls.size() + 1))
+            : L"Internet Radio";
         const auto key=youtube_key(s.url);
         g_yt_known.push_back(key);
         g_yt_station[key] = (int)stations.size();
-        yt_station.push_back((int)stations.size());
-        yt_urls.push_back(s.url);
+        if (s.youtube) {
+            yt_station.push_back((int)stations.size());
+            yt_urls.push_back(s.url);
+        } else {
+            has_direct_audio = true;
+        }
         stations.push_back(std::move(s));
     }
     // Plex: a source for each playlist named in plex.txt (and "library"); "*" adds the server's playlists
@@ -3158,7 +3179,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         fm::spotcap_set_apple_boost_db(g_cfg.apple_music_boost);
         fm::game_feed_set_boost_db(g_cfg.music_boost);
     }
-    if (!yt_urls.empty()) {
+    if (!yt_urls.empty() || has_direct_audio) {
+        // yt_start also installs the shared FFmpeg tool path used by direct AAC/M4A streams.
         fm::yt_start(&logf, yt_config(), yt_urls, [yt_station](int i, std::vector<fm::YtTrack> t) {
             if (i >= 0 && i < (int)yt_station.size()) g_engine.set_tracks(yt_station[i], std::move(t));
         });
