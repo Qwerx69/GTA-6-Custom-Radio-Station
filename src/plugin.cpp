@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <bitset>
 #include <cmath>
+#include <cctype>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
