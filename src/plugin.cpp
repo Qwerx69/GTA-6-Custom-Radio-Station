@@ -805,7 +805,7 @@ const char kDefaultYoutube[] =
     "#   Chill Mix=https://music.youtube.com/playlist?list=...\n"
     "# Lines starting with # are ignored. Changes count while the game runs: a link you put in is added\n"
     "# and a link you take out leaves Custom, a second or two after you save the file.\n"
-    "# Direct MP3/AAC/M4A radio streams are also supported (FFmpeg handles AAC/M4A). Example:\n"
+    "# Direct MP3/AAC/M4A/MP4 radio streams are supported. Example:\n"
     "#   Non-Stop-Pop FM=https://non-stop-pop.com/assets/videoplayback.m4a\n"
     "\n";
 
@@ -834,6 +834,7 @@ std::vector<fm::Station> load_youtube(const std::wstring& path, bool* loaded = n
         const std::string low_raw = [&] { std::string v=raw_url; for(char& c:v)c=(char)tolower((unsigned char)c); return v; }();
         const bool direct_audio = low_raw.find(".m4a") != std::string::npos ||
                                   low_raw.find(".aac") != std::string::npos ||
+                                  low_raw.find(".mp4") != std::string::npos ||
                                   low_raw.find(".mp3") != std::string::npos;
         if (direct_audio) {
             const size_t end = raw_url.find_first_of(" \t\r\n\"<>");
