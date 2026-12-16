@@ -1323,7 +1323,7 @@ void RadioEngine::worker()
                     np_pos_ = 0;
                 }
             } else {
-                // M4A/AAC endpoint: use FFmpeg's HTTP demuxer and decode to PCM.
+                // M4A/AAC/MP4 endpoint: decode the HTTPS URL with Media Foundation.
                 // Keep standard MP3/Shoutcast handling unchanged.
                 const std::string lower_url = [&] { std::string v=s.url; for(char& c:v)c=(char)tolower((unsigned char)c); return v; }();
                 if (lower_url.find(".m4a") != std::string::npos || lower_url.find(".aac") != std::string::npos ||
