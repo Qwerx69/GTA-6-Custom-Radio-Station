@@ -3056,7 +3056,6 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     write_text_if_missing(dir + L"\\youtube.txt", kDefaultYoutube);
     std::vector<std::string> yt_urls;
     std::vector<int> yt_station;
-    bool has_direct_audio = false;
     g_data_dir = dir;
     g_yt_txt_time = file_time(dir + L"\\youtube.txt");
     const auto startup_source_limit = library_slot_limit();
@@ -3071,8 +3070,6 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         if (s.youtube) {
             yt_station.push_back((int)stations.size());
             yt_urls.push_back(s.url);
-        } else {
-            has_direct_audio = true;
         }
         stations.push_back(std::move(s));
     }
@@ -3179,8 +3176,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         fm::spotcap_set_apple_boost_db(g_cfg.apple_music_boost);
         fm::game_feed_set_boost_db(g_cfg.music_boost);
     }
-    if (!yt_urls.empty() || has_direct_audio) {
-        // yt_start also installs the shared FFmpeg tool path used by direct AAC/M4A streams.
+    if (!yt_urls.empty()) {
         fm::yt_start(&logf, yt_config(), yt_urls, [yt_station](int i, std::vector<fm::YtTrack> t) {
             if (i >= 0 && i < (int)yt_station.size()) g_engine.set_tracks(yt_station[i], std::move(t));
         });
