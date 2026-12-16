@@ -515,6 +515,23 @@ struct Mp3Stream : Source {
     size_t read(int16_t* o, size_t f) override { return ok ? (size_t)drmp3_read_pcm_frames_s16(&mp3, f, o) : 0; }
 };
 
+// AAC/M4A live audio is decoded with FFmpeg (the same bundled decoder used by YouTube).
+// It is piped as 48 kHz stereo PCM so the game's spatial audio path remains unchanged.
+struct AacHttpStream : Source {
+    PcmProcess proc;
+    bool ok = false;
+    AacHttpStream(const std::string& url) {
+        channels = 2;
+        rate = 48000;
+        ok = proc.start(url, 0, false, false);
+        if (!ok) return;
+        // PcmProcess::ready() is polled by RadioEngine::worker before read().
+    }
+    ~AacHttpStream() override { proc.stop(); }
+    size_t read(int16_t* out, size_t frames) override { return ok ? proc.read(out, frames) : 0; }
+    bool waiting() override { return ok && !proc.ready(); }
+};
+
 // Pulls the first stream URL out of an .m3u / .pls playlist body.
 std::string playlist_first_url(const std::string& body)
 {
@@ -557,7 +574,7 @@ std::unique_ptr<Source> open_stream(std::string url, LogFn log, const std::atomi
             continue;
         }
         if (ct.find(L"ogg") != std::wstring::npos || ct.find(L"aac") != std::wstring::npos ||
-            ct.find(L"mp4") != std::wstring::npos) {
+            ct.find(L"mp4") != std::wstring::npos || ct.find(L"mpeg") != std::wstring::npos) {
             log("custom-radio: unsupported stream format '%s' (MP3 streams only): %s", narrow(ct).c_str(), url.c_str());
             return nullptr;
         }
@@ -1322,7 +1339,23 @@ void RadioEngine::worker()
                     np_pos_ = 0;
                 }
             } else {
-                src = open_stream(s.url, log_, &station_gen_, gen);
+                // M4A/AAC endpoint: use FFmpeg's HTTP demuxer and decode to PCM.
+                // Keep standard MP3/Shoutcast handling unchanged.
+                const std::string lower_url = [&] { std::string v=s.url; for(char& c:v)c=(char)tolower((unsigned char)c); return v; }();
+                if (lower_url.find(".m4a") != std::string::npos || lower_url.find(".aac") != std::string::npos) {
+                    auto aac = std::make_unique<AacHttpStream>(s.url);
+                    if (aac->ok) {
+                        aac->title = "Non-Stop-Pop FM";
+                        aac->song = "Non-Stop-Pop FM";
+                        aac->title_changed = true;
+                        log_("custom-radio: AAC/M4A HTTP stream opened: %s", s.url.c_str());
+                        src = std::move(aac);
+                    } else {
+                        log_("custom-radio: FFmpeg could not open AAC/M4A stream: %s", s.url.c_str());
+                    }
+                } else {
+                    src = open_stream(s.url, log_, &station_gen_, gen);
+                }
             }
             if (!src && !quit_ && (station_gen_.load() != gen || station_.load() != st)) {   // moved on while it loaded
                 src_gen = -1;
